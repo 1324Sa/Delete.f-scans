@@ -1,0 +1,83 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Create Android project
+        run: npx cap add android
+
+      - name: Add native scanner code
+        run: |
+          SRC=android/app/src/main/java/com/saleh1324/deletef
+          mkdir -p $SRC
+          cp native/MainActivity.java  $SRC/MainActivity.java
+          cp native/StoragePlugin.java $SRC/StoragePlugin.java
+          cp native/file_paths.xml android/app/src/main/res/xml/file_paths.xml
+
+      - name: Add storage permissions
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />#' $M
+          sed -i 's#<application#<application android:requestLegacyExternalStorage="true"#' $M
+          grep -q MANAGE_EXTERNAL_STORAGE $M || { echo "Permission patch failed"; cat $M; exit 1; }
+          cat $M
+
+      - name: Apply app icons
+        run: |
+          RES=android/app/src/main/res
+          rm -rf $RES/mipmap-anydpi-v26
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp icons/ic_launcher-$d.png       $RES/mipmap-$d/ic_launcher.png
+            cp icons/ic_launcher_round-$d.png $RES/mipmap-$d/ic_launcher_round.png
+          done
+
+      - name: Sync web files
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../Delete.f.apk
+
+      - name: Upload APK (Actions artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Delete.f-APK
+          path: Delete.f.apk
+
+      - name: Publish APK to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Delete.f (latest build)
+          files: Delete.f.apk
+          make_latest: true
