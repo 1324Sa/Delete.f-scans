@@ -1,0 +1,10 @@
+{
+  "appId": "com.saleh1324.deletef",
+  "appName": "Delete.f",
+  "webDir": "www",
+  "backgroundColor": "#0D1015",
+  "android": {
+    "backgroundColor": "#0D1015",
+    "adjustMarginsForEdgeToEdge": "auto"
+  }
+}
